@@ -1,0 +1,44 @@
+name: Publish KIRIE ARCHIVE
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: kirie-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Assemble and verify the seven galleries
+        run: |
+          mkdir public
+          for archive in kirie-*.zip; do
+            unzip -q "$archive" -d public
+          done
+          cd public
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          files = json.loads(pathlib.Path("offline-files.json").read_text())
+          for name, (digest, size) in files.items():
+              data = pathlib.Path(name).read_bytes()
+              if len(data) != size or hashlib.sha256(data).hexdigest()[:24] != digest:
+                  raise SystemExit(f"Please update the bundle containing {name}")
+          print(f"Verified {len(files)} offline files.")
+          PY
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4
